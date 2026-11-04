@@ -46,7 +46,7 @@ a{color:inherit}
 /* Painel fixo com saldo e indicadores */
 .hud{position:sticky;top:0;z-index:5;background:var(--tinta);color:#F3F6F5}
 .hud[hidden]{display:none}
-.hud-in{max-width:48rem;margin:0 auto;padding:.6rem 1rem .55rem;display:grid;grid-template-columns:auto 1fr;gap:.4rem 1.4rem;align-items:center}
+.hud-in{max-width:48rem;margin:0 auto;padding:.6rem 1rem .55rem;display:grid;grid-template-columns:auto 1fr auto;gap:.4rem 1.4rem;align-items:center}
 .saldo{display:flex;flex-direction:column;line-height:1.1}
 .saldo span{font-size:.78rem;color:#B9C6C2}
 .saldo strong{font-size:1.45rem;font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
@@ -62,8 +62,14 @@ a{color:inherit}
 .marcas{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.35rem}
 .marcas:empty{display:none}
 .chip{display:inline-block;font-size:.76rem;font-weight:600;padding:.12rem .55rem;border-radius:999px;background:var(--obra);color:var(--tinta);cursor:help}
+.imprimir{grid-column:3;grid-row:1;font-family:var(--titulo);font-size:.8rem;font-weight:700;padding:.35rem .7rem;border:1px solid #8FA09A;border-radius:4px;background:transparent;color:#fff;cursor:pointer}
+.imprimir:hover{background:#3A4950}
+@media (max-width:760px){
+  .hud-in{grid-template-columns:1fr auto}
+  .inds{grid-column:1/-1}
+  .imprimir{grid-column:2}
+}
 @media (max-width:560px){
-  .hud-in{grid-template-columns:1fr}
   .inds{grid-template-columns:repeat(4,1fr);gap:.3rem .6rem}
   .ind{font-size:.68rem}
 }
@@ -135,6 +141,7 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
 .trajeto blockquote{margin:.25rem 0 0;padding-left:.8rem;border-left:3px solid var(--linha);color:var(--tinta-2);font-size:.96rem}
 .retomar{background:var(--obra-claro);border:2px solid var(--tinta);border-radius:4px;padding:.9rem 1rem;margin:0 0 1.2rem}
 .retomar p{margin:0 0 .6rem}
+#relatorio{display:none}
 
 @media (prefers-reduced-motion:reduce){
   #agua{transition:none}
@@ -146,6 +153,9 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
   body{background:#fff}
   main{padding:0;max-width:none}
   .folha{border:0;padding:0}
+  .trajeto li{break-inside:avoid}
+  body.imprimindo main{display:none}
+  body.imprimindo #relatorio{display:block}
 }
 </style>
 </head>
@@ -154,12 +164,14 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
 <header class="hud" id="hud" hidden>
   <div class="hud-in">
     <div class="saldo"><span>Saldo disponível</span><strong id="hud-saldo">R$ 220.000</strong></div>
+    <button type="button" class="imprimir" id="imprimir-hud">Imprimir decisões</button>
     <div class="inds" id="hud-inds"></div>
     <div class="progresso" id="hud-prog" aria-hidden="true"></div>
     <div class="marcas" id="hud-marcas"></div>
   </div>
 </header>
 <main id="app" tabindex="-1"></main>
+<section id="relatorio"></section>
 
 <!-- ===================== MOTOR DO JOGO (regras) ===================== -->
 <script id="motor">
@@ -622,6 +634,8 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
   const sinal = v => v > 0 ? "+" + v : v < 0 ? "−" + Math.abs(v) : "0";
   const sinalBrl = v => v > 0 ? "+" + M.brl(v) : M.brl(v);
   const N = M.PERGUNTAS.length;
+  const linhasPlacar = s => M.INDICADORES.map(([k, n]) => "<tr><td>" + n + '</td><td class="num ' + (s[k] >= 0 ? "pos" : "neg") + '">' + sinal(s[k]) + "</td></tr>").join("");
+  const itemTrajeto = (r, nota) => "<li><strong>" + esc(r.titulo) + (/[?!]$/.test(r.titulo) ? "" : ":") + "</strong> " + r.letra + ") " + esc(r.opcao) + (nota ? " <em>(" + nota + ")</em>" : "") + (r.justificativa ? "<blockquote>" + esc(r.justificativa) + "</blockquote>" : "") + "</li>";
 
   function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) {} }
   function carregar() { try { const t = localStorage.getItem(CHAVE); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
@@ -815,7 +829,7 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
         <h3>Placar final</h3>
         <table>
           <tbody>
-            ${M.INDICADORES.map(([k, n]) => "<tr><td>" + n + '</td><td class="num ' + (s[k] >= 0 ? "pos" : "neg") + '">' + sinal(s[k]) + "</td></tr>").join("")}
+            ${linhasPlacar(s)}
             <tr class="total"><td>Soma dos indicadores</td><td class="num">${sinal(f.total)}</td></tr>
             <tr><td>Saldo no fim do prazo</td><td class="num">${M.brl(s.saldo)}</td></tr>
           </tbody>
@@ -823,7 +837,7 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
         <p class="dica">Como o final é definido: Conformidade em −2 ou menos reprova as contas; soma de 18 ou mais, sem indicador abaixo de 2, gera a escola-referência; soma de 10 a 17 (ou 18+ com algum indicador abaixo de 2) gera uma reconstrução desequilibrada; abaixo de 10, recuperação incompleta.</p>
         <h3>A trajetória do grupo</h3>
         <ol class="trajeto">
-          ${s.historico.map(r => "<li><strong>" + esc(r.titulo) + (/[?!]$/.test(r.titulo) ? "" : ":") + "</strong> " + r.letra + ") " + esc(r.opcao) + (r.justificativa ? "<blockquote>" + esc(r.justificativa) + "</blockquote>" : "") + "</li>").join("")}
+          ${s.historico.map(r => itemTrajeto(r)).join("")}
         </ol>
         ${s.marcadores.length ? "<h3>Marcadores acumulados</h3><p>" + s.marcadores.map(m => '<span class="chip" title="' + esc(M.MARCADORES[m].desc) + '">' + esc(M.MARCADORES[m].nome) + "</span>").join(" ") + "</p>" : ""}
         <h3>Para debater</h3>
@@ -839,6 +853,40 @@ legend{font-size:1.18rem;font-weight:750;margin-bottom:.7rem;padding:0}
     };
     topo();
   }
+
+  /* ---------- Impressão das decisões durante a partida ---------- */
+  const relatorio = document.getElementById("relatorio");
+
+  function imprimirDecisoes() {
+    const s = estado, q = M.PERGUNTAS[s.qi];
+    const marcada = s.fase === "pergunta" && app.querySelector("input[name=op]:checked");
+    const o = marcada && q.opcoes.find(x => x.letra === marcada.value);
+    const itens = s.historico.map(r => itemTrajeto(r)).join("")
+      + (o ? itemTrajeto({ titulo: q.titulo, letra: o.letra, opcao: o.titulo, justificativa: document.getElementById("just").value.trim() }, "ainda não confirmada") : "");
+    relatorio.innerHTML = `
+      <p class="sub">Reconstruir para Ensinar</p>
+      <h1>Opções escolhidas até agora</h1>
+      <p><strong>Grupo:</strong> ${esc(s.grupo)}${s.membros ? "<br><strong>Integrantes:</strong> " + esc(s.membros) : ""}</p>
+      <p>Decisões confirmadas: ${s.historico.length} de ${N}. Impresso em ${esc(new Date().toLocaleString("pt-BR"))}.</p>
+      <h3>A trajetória do grupo</h3>
+      ${itens ? '<ol class="trajeto">' + itens + "</ol>" : "<p>Nenhuma opção escolhida até agora.</p>"}
+      <h3>Situação atual</h3>
+      <table>
+        <tbody>
+          ${linhasPlacar(s)}
+          <tr class="total"><td>Saldo disponível</td><td class="num">${M.brl(s.saldo)}</td></tr>
+        </tbody>
+      </table>
+      ${s.marcadores.length ? "<h3>Marcadores acumulados</h3><ul>" + s.marcadores.map(m => "<li><strong>" + esc(M.MARCADORES[m].nome) + ":</strong> " + esc(M.MARCADORES[m].desc) + "</li>").join("") + "</ul>" : ""}`;
+    document.body.classList.add("imprimindo");
+    window.print();
+  }
+
+  document.getElementById("imprimir-hud").onclick = imprimirDecisoes;
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("imprimindo");
+    relatorio.innerHTML = "";
+  });
 
   function render() {
     desenharHud();
